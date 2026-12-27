@@ -1,0 +1,188 @@
+[Total Trips] =
+CALCULATE(DISTINCTCOUNT(Trips[TripID]),Trips[TripStatus] = "Valid")
+
+[Total Trip Duration] =
+SUM(Trips[TripMinutes])
+
+[Average Trip Duration] =
+CALCULATE(AVERAGE(Trips[TripMinutes]),Trips[TripStatus] = "Valid")
+
+[TripsStarted] =
+[Total Trips]
+
+[TripsEnded] =
+CALCULATE([Total Trips],USERELATIONSHIP(Stations[StationID],Trips[EndStationID]))
+
+[Net Flow] =
+Trips[TripsEnded] - Trips[TripsStarted]
+
+[Imbalance Flag] =
+SWITCH(
+    TRUE(),
+    [Net Flow]>0, "Dry Risk",
+    [Net Flow]<0, "Full Risk",
+    "Balanced"
+)
+
+[Rolling 7 Day Average] =
+var LD = MAX('Calender Table'[Date])
+RETURN
+AVERAGEX(
+    DATESINPERIOD(
+        'Calender Table'[Date],
+        LD,-7,DAY),
+        COALESCE([Total Trips],0))
+
+[Peak Hour Trips] =
+CALCULATE(Trips[Total Trips],Trips[Starthour] IN{8,9,17,19})
+
+[Peak hour rate] =
+DIVIDE([Peak Hour Trips],[Total Trips],0)
+
+[Bike Utilisation] =
+DIVIDE([Total Trips],DISTINCTCOUNT(Trips[BikeID])*DISTINCTCOUNT('Calender Table'[Date]))
+
+[Average Rainy Trip] =
+AVERAGEX(
+    FILTER(Weather,Weather[Rain Status] = "Rainy"),
+    COALESCE([Total Trips],0))
+
+[Average Non Rainy Trip] =
+AVERAGEX(
+    FILTER(Weather,Weather[Rain Status] = "not rainy"),
+    COALESCE([Total Trips],0))
+
+[Rain impact %] =
+DIVIDE([Average Rainy Trip] - [Average Non Rainy Trip],[Average Non Rainy Trip])
+
+[Peak hour share] =
+DIVIDE([Peak Hour Trips],[Total Trips],0)
+
+[Member Trips] =
+CALCULATE([Total Trips],Trips[RiderType] = "Member")
+
+[Member %] =
+DIVIDE([Member Trips],[Total Trips],0)
+
+[Map Colour] =
+SWITCH(
+    TRUE(),
+    [Net Flow]>0,"#2ecc71",
+    [Net Flow]<0,"#e74c3c",
+    "#f1c40f")
+
+[Map1 Colour] =
+SWITCH(
+    TRUE(),
+    [Net Flow]>0,"#2ecc71",
+    [Net Flow]<0,"#e74c3c",
+    "#f1c40f")
+
+[Avg trip minutes] =
+AVERAGE(Trips[TripMinutes])
+
+[Avg Trips per Hour] =
+AVERAGEX(Weather, [Total Trips] + 0)
+
+[Avg Daily Net Flow] =
+DIVIDE([Net Flow], COUNTROWS('Calender Table'))
+
+[Daily Bikes Needing Moves] =
+SUMX(CROSSJOIN(VALUES(Stations[StationID]), VALUES('Hour Table'[HOUR])),
+    VAR f = [Avg Daily Net Flow]
+    RETURN IF(ABS(f) >= 1, ABS(f), 0))
+
+[Vans value] =
+ROUNDUP(DIVIDE(0.8 * [Daily Bikes Needing Moves], 30 * 8), 0)
+
+[Van Capacity] =
+[Vans Value] * 30 * 8
+
+[Coverage %] =
+MIN(1, DIVIDE([Van Capacity], [Daily Bikes Needing Moves]))
+
+[Uncovered Stations] =
+VAR Cap = [Van Capacity]
+VAR T = FILTER(ADDCOLUMNS(ALLSELECTED(Stations[StationID]),
+    "@N", [Daily Bikes Needing Moves]), [@N] > 0)
+RETURN COUNTROWS(FILTER(T,
+    VAR n = [@N]
+    RETURN SUMX(FILTER(T, [@N] >= n), [@N]) > Cap)) + 0
+
+Trips[TripStatus] =
+SWITCH(
+    TRUE(),
+    ISBLANK(Trips[TripMinutes]),"Missing Values",
+    Trips[TripMinutes]<0,"Invalid",
+    Trips[TripMinutes]>720,"Extreme",
+    "Valid"
+)
+
+Trips[Starthour] =
+HOUR(Trips[StartTIME_IST])
+
+Trips[DayType] =
+IF(WEEKDAY(Trips[StartTIME_IST],2)>=6,"Weekend","Weekday")
+
+Weather[WeatherHour] =
+DATE(YEAR(Weather[WeatherDateTime]),MONTH(Weather[WeatherDateTime]),DAY(Weather[WeatherDateTime]))+ TIME(HOUR(Weather[WeatherDateTime]),0,0)
+
+Trips[WeatherHour] =
+DATE(YEAR(Trips[StartTIME_IST]),MONTH(Trips[StartTIME_IST]),DAY(Trips[StartTIME_IST]))+TIME(HOUR(Trips[StartTIME_IST]),0,0)
+
+Stations[Coordinate Status] =
+SWITCH(
+    TRUE(),
+    ISBLANK(Stations[Latitude]), "Invalid",
+    ISBLANK(Stations[Longitude]), "Invalid",
+    Stations[Latitude] = 0 , "Invalid",
+    Stations[Longitude] = 0,"Invalid",
+    Stations[Latitude]>90, "Invalid",
+    Stations[Longitude]>180, "Invalid",
+    "Valid"
+)
+
+Trips[TripDate] =
+INT(Trips[StartTIME_IST])
+
+Calender Table[Year] =
+YEAR('Calender Table'[Date])
+
+Calender Table[Month] =
+FORMAT('Calender Table'[Date],"MMMM")
+
+Calender Table[Month no.] =
+MONTH('Calender Table'[Date])
+
+Calender Table[ Day no.] =
+DAY('Calender Table'[Date])
+
+Calender Table[Day Name] =
+FORMAT('Calender Table'[Date],"DDDD")
+
+Calender Table[Quater] =
+"Q" & QUARTER('Calender Table'[Date])
+
+Weather[Rain Status] =
+IF(
+    ISBLANK(Weather[RainfallMM]),"Unknown",
+    IF(Weather[RainfallMM]>0,"Rainy","not rainy"))
+
+Weather[Rain Band] =
+SWITCH(TRUE(), Weather[RainfallMM]=0, "1 None", Weather[RainfallMM]<=2.5, "2 Light", Weather[RainfallMM]<=7.5, "3 Moderate", "4 Heavy")
+
+Weather[Temp Band] =
+SWITCH(TRUE(), Weather[Temp_C]<18, "1 Below 18°C", Weather[Temp_C]<25, "2 18 to <25°C", Weather[Temp_C]<32, "3 25 to <32°C", "4 32°C and above")
+
+Hour Table =
+GENERATESERIES(0,23,1)
+
+Calender Table =
+CALENDAR(MIN(Trips[StartTIME_IST]),MAX(Trips[EndTime_IST]))
+
+Metric =
+{
+    ("Total Trips", NAMEOF('Trips'[Total Trips]), 0),
+    ("Avg trip minutes", NAMEOF('Trips'[Avg trip minutes]), 1),
+    ("Bike Utilisation", NAMEOF('Trips'[Bike Utilisation]), 2)
+}
