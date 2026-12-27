@@ -51,4 +51,4 @@ erDiagram
 ```
 
 ## Skills used
-Power Query (deduplication, UTC to IST conversion), star schema, DAX (`USERELATIONSHIP`, time intelligence), field parameter, bookmarks and page navigation. See the [measures](powerbi/dax_measures.dax), Power Query  and [cleaning log](docs/data_cleaning_log.md).
+Power Query (deduplication, UTC to IST conversion), star schema, DAX (`USERELATIONSHIP`, time intelligence), field parameter, bookmarks and page navigation. See the [measures](/dax_measures.dax), Power Query  and [cleaning log](docs/data_cleaning_log.md).
